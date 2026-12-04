@@ -21,6 +21,7 @@
           <button class="primary full" type="submit">Desbloquear</button>
         </form>
         <div id="createHint" class="create-hint hidden">Este é o primeiro arranque. Será criado um novo cofre.</div>
+        <button type="button" class="link-btn" id="lockSyncBtn">⟳ Sincronização WebDAV…</button>
       </div>
     </section>
 
@@ -33,6 +34,7 @@
         <button class="nav-item" data-filter="passwords">🔑 <span>Passwords</span></button>
         <button class="nav-item" data-filter="commands">⌘ <span>Comandos</span></button>
         <div class="sidebar-bottom">
+          <button class="nav-item hidden" id="syncNowBtn" title="Sincronizar agora">⟳ <span id="syncLabel">Sincronizar</span></button>
           <button class="nav-item" id="settingsBtn">⚙ <span>Definições</span></button>
           <button class="nav-item" id="lockBtn">🔒 <span>Bloquear</span></button>
         </div>
@@ -88,7 +90,58 @@
         <div class="modal-header"><div><h3>Definições</h3><p>Configuração do cofre.</p></div><button class="icon-btn" id="closeSettings">×</button></div>
         <div class="settings-section"><h4>Segurança</h4><p>Altere a master password. O conteúdo do cofre será novamente cifrado com uma nova chave.</p><button class="secondary" id="changeMasterBtn">Alterar master password</button></div>
         <div class="settings-section"><h4>Bloqueio automático</h4><p>O cofre é bloqueado após este período sem atividade (1 a 120 minutos).</p><div class="inactivity-setting"><input id="inactivityMinutes" type="number" min="1" max="120" step="1"><span>minutos</span><button class="secondary" id="saveInactivityBtn">Guardar</button></div><div id="inactivityError" class="error hidden"></div></div>
+        <div class="settings-section"><h4>Sincronização (WebDAV)</h4><p id="syncSummary">Desativada.</p><div class="inactivity-setting"><button class="secondary" id="openSyncBtn">Configurar</button><button class="secondary" id="settingsSyncNowBtn">Sincronizar agora</button></div></div>
         <div class="settings-section"><h4>Ficheiro do cofre</h4><code id="vaultPath"></code></div>
+      </div>
+    </div>
+
+    <div id="syncBackdrop" class="modal-backdrop hidden">
+      <div class="modal change-password-modal">
+        <div class="modal-header">
+          <div><h3>Sincronização WebDAV</h3><p>O cofre é enviado já cifrado: o servidor nunca vê as passwords.</p></div>
+          <button class="icon-btn" id="closeSync">×</button>
+        </div>
+        <form id="syncForm">
+          <div class="field">
+            <label for="syncUrl">Endereço do ficheiro</label>
+            <input id="syncUrl" type="url" placeholder="https://cloud.exemplo.pt/remote.php/dav/files/utilizador/Cofre/vault.enc" autocomplete="off" required>
+          </div>
+          <div class="field">
+            <label for="syncUser">Utilizador</label>
+            <input id="syncUser" autocomplete="off" autocapitalize="off">
+          </div>
+          <div class="field">
+            <label for="syncPass">Password da aplicação</label>
+            <input id="syncPass" type="password" autocomplete="off">
+          </div>
+          <p class="hint">Use uma "app password" do servidor (Nextcloud: Definições → Segurança). A pasta tem de existir. Use o mesmo endereço em todos os dispositivos.</p>
+          <div id="syncMessage" class="hidden"></div>
+          <div class="modal-footer">
+            <button type="button" class="danger hidden" id="disableSyncBtn">Desativar</button>
+            <button type="button" class="secondary" id="testSyncBtn">Testar ligação</button>
+            <button class="primary" type="submit">Guardar</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div id="remotePassBackdrop" class="modal-backdrop hidden">
+      <div class="modal change-password-modal">
+        <div class="modal-header">
+          <div><h3>Master password do servidor</h3><p>O cofre no servidor foi cifrado com outra master password (alterada noutro dispositivo?). Introduza-a para juntar os dados. A partir daí, este dispositivo passa a usar essa password.</p></div>
+          <button class="icon-btn" id="closeRemotePass">×</button>
+        </div>
+        <form id="remotePassForm">
+          <div class="field">
+            <label for="remotePassword">Master password do cofre sincronizado</label>
+            <input id="remotePassword" type="password" autocomplete="off" required>
+          </div>
+          <div id="remotePassError" class="error hidden"></div>
+          <div class="modal-footer">
+            <button type="button" class="secondary" id="cancelRemotePass">Agora não</button>
+            <button class="primary" type="submit">Sincronizar</button>
+          </div>
+        </form>
       </div>
     </div>
 

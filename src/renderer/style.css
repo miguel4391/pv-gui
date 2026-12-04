@@ -632,3 +632,96 @@ button {
         grid-column: auto
     }
 }
+/* ---------- sincronização ---------- */
+
+.link-btn {
+    margin-top: 18px;
+    background: none;
+    color: #4f46e5;
+    font-size: 13px;
+    padding: 6px;
+    width: 100%
+}
+
+.link-btn:hover {
+    text-decoration: underline
+}
+
+.hint {
+    font-size: 12px;
+    color: #64748b;
+    margin: 4px 0 12px
+}
+
+.success {
+    color: #047857;
+    background: #ecfdf5;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    margin: 10px 0
+}
+
+#syncSummary {
+    white-space: pre-line;
+    overflow-wrap: anywhere
+}
+
+.nav-item.sync-error {
+    color: #dc2626
+}
+
+.nav-item.sync-busy {
+    opacity: .7
+}
+
+/* ---------- tablet / ecrã tátil ---------- */
+
+/* Em Android (edge-to-edge) a app desenha por baixo das barras do sistema; no desktop estes valores são 0. */
+:root {
+    --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+    --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
+}
+
+.sidebar {
+    padding-top: calc(22px + var(--sat));
+    padding-bottom: calc(22px + var(--sab))
+}
+
+.content {
+    padding-top: calc(34px + var(--sat))
+}
+
+.screen,
+.modal-backdrop {
+    padding-top: calc(24px + var(--sat));
+    padding-bottom: calc(24px + var(--sab))
+}
+
+@media (pointer: coarse) {
+    button,
+    .nav-item,
+    .copy-btn,
+    .copy2-btn,
+    .mini-btn {
+        min-height: 44px
+    }
+
+    input,
+    textarea {
+        font-size: 16px
+    }
+
+    .favorite-btn {
+        min-width: 44px
+    }
+
+    .modal {
+        max-height: calc(100vh - 32px);
+        overflow-y: auto
+    }
+
+    * {
+        -webkit-tap-highlight-color: transparent
+    }
+}

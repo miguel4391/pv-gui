@@ -1,0 +1,8 @@
+plugins {
+    // Lets Gradle auto-download the JDK 21 toolchain required by Capacitor plugins (jvmToolchain(21)).
+    id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0'
+}
+
+include ':app'
+
+apply from: 'capacitor.settings.gradle'

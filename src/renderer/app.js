@@ -4,10 +4,19 @@ let currentDetailId = null;
 
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+// O Electron embrulha os erros do processo principal ("Error invoking remote method ..."); o código vem como "[CODIGO] mensagem".
+const cleanError = e => String(e?.message ?? e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '');
+const msg = e => cleanError(e).replace(/^\[[A-Z_]+\] /, '');
+const errCode = e => e?.code || (cleanError(e).match(/^\[([A-Z_]+)\]/) || [])[1] || null;
 
 async function boot() {
   const status = await window.vaultAPI.status();
-  if (!status.exists) $('createHint').classList.remove('hidden');
+  if (!status.exists) {
+    $('createHint').textContent = status.sync.enabled
+      ? 'Sincronização configurada: ao desbloquear, o cofre será obtido do servidor (ou criado, se ainda não existir).'
+      : 'Este é o primeiro arranque. Será criado um novo cofre. Se já tem um cofre noutro dispositivo, configure primeiro a sincronização.';
+    $('createHint').classList.remove('hidden');
+  } else $('createHint').classList.add('hidden');
 }
 
 function showVault() { $('lockScreen').classList.add('hidden'); $('vaultScreen').classList.remove('hidden'); resetInactivityTimer(); }
@@ -17,8 +26,11 @@ async function unlock(event) {
   event.preventDefault(); $('lockError').classList.add('hidden');
   const password = $('masterPassword').value;
   if (!password) return showError('Introduza a master password.');
-  try { const result = await window.vaultAPI.unlock(password); entries = result.entries; $('masterPassword').value = ''; showVault(); render(); }
-  catch (e) { showError(e.message); $('masterPassword').select(); }
+  const btn = event.submitter || document.querySelector('#unlockForm button[type=submit]');
+  btn.disabled = true; btn.textContent = 'A desbloquear…';
+  try { const result = await window.vaultAPI.unlock(password); entries = result.entries; $('masterPassword').value = ''; showVault(); render(); updateSyncUi(); }
+  catch (e) { showError(msg(e)); $('masterPassword').select(); }
+  finally { btn.disabled = false; btn.textContent = 'Desbloquear'; }
 }
 
 async function refresh() { entries = await window.vaultAPI.list(); render(); }
@@ -60,7 +72,7 @@ function render() {
       await window.vaultAPI.update(id, { favorite: !entry.favorite });
       await refresh();
     } catch (e) {
-      alert(e.message);
+      alert(msg(e));
     }
   }));
 }
@@ -79,7 +91,7 @@ async function saveEntry(event) {
   const id = $('entryId').value;
   const data = { title:$('fTitle').value.trim(), username:$('fUsername').value, password:$('fPassword').value, url:$('fUrl').value.trim(), command:$('fCommand').value, tags:$('fTags').value.split(',').map(x=>x.trim()).filter(Boolean), notes:$('fNotes').value };
   try { if (id) await window.vaultAPI.update(id, data); else await window.vaultAPI.add(data); $('modalBackdrop').classList.add('hidden'); await refresh(); }
-  catch (e) { $('formError').textContent = e.message; $('formError').classList.remove('hidden'); }
+  catch (e) { $('formError').textContent = msg(e); $('formError').classList.remove('hidden'); }
 }
 
 async function openDetail(id) {
@@ -138,7 +150,7 @@ async function changeMaster(event) {
     $('settingsBackdrop').classList.add('hidden');
     alert('Master password alterada com sucesso. A partir do próximo desbloqueio deverá usar a nova password.');
   } catch (e) {
-    showChangePasswordError(e.message);
+    showChangePasswordError(msg(e));
   }
 }
 
@@ -161,8 +173,8 @@ async function lockVault() {
   clearTimeout(inactivityTimer);
   await window.vaultAPI.lock();
   entries = []; currentDetailId = null;
-  ['modalBackdrop','detailBackdrop','settingsBackdrop','changePasswordBackdrop'].forEach(id => $(id).classList.add('hidden'));
-  $('entryForm').reset(); $('changePasswordForm').reset(); $('detailBody').innerHTML = ''; $('entryList').innerHTML = '';
+  ['modalBackdrop','detailBackdrop','settingsBackdrop','changePasswordBackdrop','syncBackdrop','remotePassBackdrop'].forEach(id => $(id).classList.add('hidden'));
+  $('entryForm').reset(); $('changePasswordForm').reset(); $('remotePassForm').reset(); $('syncPass').value = ''; $('detailBody').innerHTML = ''; $('entryList').innerHTML = '';
   $('vaultScreen').classList.add('hidden'); $('lockScreen').classList.remove('hidden');
   $('masterPassword').value = ''; $('masterPassword').focus();
 }
@@ -181,12 +193,145 @@ async function saveInactivity() {
     resetInactivityTimer();
     $('settingsBackdrop').classList.add('hidden');
   } catch (e) {
-    $('inactivityError').textContent = e.message;
+    $('inactivityError').textContent = msg(e);
     $('inactivityError').classList.remove('hidden');
   }
 }
 
 ['mousemove','mousedown','keydown','wheel','touchstart','scroll'].forEach(ev => window.addEventListener(ev, resetInactivityTimer, { passive: true, capture: true }));
+
+// Em Android a app pode ficar suspensa em segundo plano e os temporizadores param: confirmar ao voltar.
+let hiddenAt = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && isUnlocked() && Date.now() - hiddenAt >= inactivityTimeoutMs) lockVault();
+  else if (isUnlocked() && syncEnabled) window.vaultAPI.syncNow().catch(() => {});
+  hiddenAt = null;
+});
+
+// ---------- sincronização ----------
+
+let syncEnabled = false;
+let remotePromptShown = false;
+
+function formatTime(iso) {
+  if (!iso) return 'nunca';
+  return new Date(iso).toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
+}
+
+async function updateSyncUi(live) {
+  const s = await window.vaultAPI.status();
+  const sync = { ...s.sync, ...(live || {}) };
+  syncEnabled = sync.enabled;
+  $('syncNowBtn').classList.toggle('hidden', !sync.enabled);
+  const btn = $('syncNowBtn');
+  btn.classList.remove('sync-error', 'sync-busy');
+  let label = 'Sincronizar', title = `Última sincronização: ${formatTime(sync.lastSyncAt)}`;
+  if (sync.state === 'syncing') { label = 'A sincronizar…'; btn.classList.add('sync-busy'); }
+  else if (sync.state === 'error') { label = 'Erro de sync'; title = sync.error; btn.classList.add('sync-error'); }
+  else if (sync.dirty) label = 'Por sincronizar';
+  $('syncLabel').textContent = label; btn.title = title;
+  $('syncSummary').textContent = sync.enabled
+    ? `Ativa: ${sync.url}\nÚltima sincronização: ${formatTime(sync.lastSyncAt)}${sync.state === 'error' ? `\nÚltimo erro: ${sync.error}` : ''}`
+    : 'Desativada. Configure um servidor WebDAV (Nextcloud, ownCloud, Koofr, Synology…) para usar o mesmo cofre no PC e no tablet.';
+  $('settingsSyncNowBtn').classList.toggle('hidden', !sync.enabled);
+}
+
+window.vaultAPI.onSyncStatus(async status => {
+  if (!isUnlocked()) return;
+  await updateSyncUi(status);
+  if (status.state === 'ok' && status.changed) await refresh();
+  if (status.state === 'error' && status.code === 'REMOTE_PASSWORD' && !remotePromptShown) {
+    remotePromptShown = true;
+    openRemotePassword();
+  }
+});
+
+async function syncNow() {
+  try { await window.vaultAPI.syncNow(); }
+  catch (e) {
+    if (errCode(e) === 'REMOTE_PASSWORD') openRemotePassword();
+    else alert(`Não foi possível sincronizar: ${msg(e)}`);
+  }
+}
+
+function openRemotePassword() {
+  $('remotePassForm').reset();
+  $('remotePassError').classList.add('hidden');
+  $('remotePassBackdrop').classList.remove('hidden');
+  $('remotePassword').focus();
+}
+
+async function submitRemotePassword(event) {
+  event.preventDefault();
+  try {
+    await window.vaultAPI.syncNow($('remotePassword').value);
+    $('remotePassBackdrop').classList.add('hidden');
+    $('remotePassForm').reset();
+    remotePromptShown = false;
+    alert('Cofre sincronizado. Neste dispositivo deve agora usar a master password do cofre sincronizado.');
+    await refresh();
+  } catch (e) {
+    $('remotePassError').textContent = errCode(e) === 'REMOTE_PASSWORD' ? 'Password incorreta.' : msg(e);
+    $('remotePassError').classList.remove('hidden');
+  }
+}
+
+function showSyncMessage(text, ok) {
+  const el = $('syncMessage');
+  el.textContent = text; el.className = ok ? 'success' : 'error';
+}
+
+async function openSyncConfig() {
+  const cfg = await window.vaultAPI.getSyncConfig();
+  $('syncUrl').value = cfg.url; $('syncUser').value = cfg.username; $('syncPass').value = '';
+  $('syncPass').placeholder = cfg.hasPassword ? '(guardada — deixe vazio para manter)' : '';
+  $('disableSyncBtn').classList.toggle('hidden', !cfg.url);
+  $('syncMessage').className = 'hidden';
+  $('syncBackdrop').classList.remove('hidden');
+  $('syncUrl').focus();
+}
+
+const syncFormValue = () => ({ url: $('syncUrl').value.trim(), username: $('syncUser').value.trim(), password: $('syncPass').value });
+
+async function testSyncConfig() {
+  showSyncMessage('A testar…', true);
+  try {
+    const r = await window.vaultAPI.testSync(syncFormValue());
+    showSyncMessage(r.found ? 'Ligação OK. Foi encontrado um cofre no servidor.' : 'Ligação OK. Ainda não existe cofre neste endereço: será criado na primeira sincronização.', true);
+  } catch (e) { showSyncMessage(msg(e), false); }
+}
+
+async function saveSyncConfig(event) {
+  event.preventDefault();
+  try {
+    await window.vaultAPI.setSyncConfig(syncFormValue());
+    $('syncPass').value = '';
+    $('syncBackdrop').classList.add('hidden');
+    await boot();
+    if (isUnlocked()) await updateSyncUi();
+  } catch (e) { showSyncMessage(msg(e), false); }
+}
+
+async function disableSyncConfig() {
+  if (!confirm('Desativar a sincronização neste dispositivo? O cofre local mantém-se; o ficheiro no servidor não é apagado.')) return;
+  await window.vaultAPI.disableSync();
+  $('syncBackdrop').classList.add('hidden');
+  await boot();
+  if (isUnlocked()) await updateSyncUi();
+}
+
+$('lockSyncBtn').addEventListener('click', openSyncConfig);
+$('openSyncBtn').addEventListener('click', openSyncConfig);
+$('syncNowBtn').addEventListener('click', syncNow);
+$('settingsSyncNowBtn').addEventListener('click', syncNow);
+$('syncForm').addEventListener('submit', saveSyncConfig);
+$('testSyncBtn').addEventListener('click', testSyncConfig);
+$('disableSyncBtn').addEventListener('click', disableSyncConfig);
+$('closeSync').addEventListener('click', () => $('syncBackdrop').classList.add('hidden'));
+$('remotePassForm').addEventListener('submit', submitRemotePassword);
+$('closeRemotePass').addEventListener('click', () => $('remotePassBackdrop').classList.add('hidden'));
+$('cancelRemotePass').addEventListener('click', () => $('remotePassBackdrop').classList.add('hidden'));
 
 $('unlockForm').addEventListener('submit', unlock);
 $('newEntryBtn').addEventListener('click', () => openEntryModal()); $('emptyNewBtn').addEventListener('click', () => openEntryModal());
@@ -196,7 +341,7 @@ $('closeDetail').addEventListener('click', () => $('detailBackdrop').classList.a
 $('togglePassword').addEventListener('click', () => { const input=$('fPassword'); const visible=input.type==='text'; input.type=visible?'password':'text'; $('togglePassword').textContent=visible?'Mostrar':'Ocultar'; });
 $('searchInput').addEventListener('input', render);
 $('lockBtn').addEventListener('click', lockVault);
-$('settingsBtn').addEventListener('click', async () => { const s=await window.vaultAPI.status(); $('vaultPath').textContent=s.path; const cfg=await loadSettings(); $('inactivityMinutes').value=cfg.inactivityMinutes; $('inactivityError').classList.add('hidden'); $('settingsBackdrop').classList.remove('hidden'); });
+$('settingsBtn').addEventListener('click', async () => { const s=await window.vaultAPI.status(); $('vaultPath').textContent=s.path; await updateSyncUi(); const cfg=await loadSettings(); $('inactivityMinutes').value=cfg.inactivityMinutes; $('inactivityError').classList.add('hidden'); $('settingsBackdrop').classList.remove('hidden'); });
 $('saveInactivityBtn').addEventListener('click', saveInactivity);
 $('closeSettings').addEventListener('click', () => $('settingsBackdrop').classList.add('hidden'));
 $('changeMasterBtn').addEventListener('click', openChangePassword);
@@ -204,6 +349,6 @@ $('changePasswordForm').addEventListener('submit', changeMaster);
 $('closeChangePassword').addEventListener('click', () => $('changePasswordBackdrop').classList.add('hidden'));
 $('cancelChangePassword').addEventListener('click', () => $('changePasswordBackdrop').classList.add('hidden'));
 document.querySelectorAll('.nav-item[data-filter]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('.nav-item[data-filter]').forEach(x=>x.classList.remove('active'));btn.classList.add('active');currentFilter=btn.dataset.filter;render();}));
-window.addEventListener('keydown', e => { if (e.key === 'Escape') { ['modalBackdrop','detailBackdrop','settingsBackdrop'].forEach(id=>$(id).classList.add('hidden')); } if (e.ctrlKey && e.key.toLowerCase()==='f') { e.preventDefault(); $('searchInput').focus(); } });
+window.addEventListener('keydown', e => { if (e.key === 'Escape') { ['modalBackdrop','detailBackdrop','settingsBackdrop','syncBackdrop','remotePassBackdrop'].forEach(id=>$(id).classList.add('hidden')); } if (e.ctrlKey && e.key.toLowerCase()==='f') { e.preventDefault(); $('searchInput').focus(); } });
 loadSettings().catch(() => {});
 boot();

@@ -1,0 +1,14 @@
+{
+  "appId": "pt.passwordvault.app",
+  "appName": "Password Vault",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}
