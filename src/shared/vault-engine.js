@@ -439,10 +439,10 @@
         let remoteKey = null;
         if (sameKdf(rc.kdf, local.container.kdf)) remoteKey = local.key;
         else if (opts.password) remoteKey = await crypto.deriveKey(opts.password, rc.kdf);
-        if (!remoteKey) throw new VaultError('O cofre no servidor está cifrado com outra master password. Introduza-a para sincronizar.', 'REMOTE_PASSWORD');
+        if (!remoteKey) throw new VaultError('O cofre do servidor e o deste dispositivo estão cifrados de forma diferente. Introduza a master password do cofre do servidor para os juntar.', 'REMOTE_PASSWORD');
         let remoteVault;
         try { remoteVault = await decryptWith(rc, remoteKey); }
-        catch (_) { throw new VaultError('O cofre no servidor está cifrado com outra master password. Introduza-a para sincronizar.', 'REMOTE_PASSWORD'); }
+        catch (_) { throw new VaultError('O cofre do servidor e o deste dispositivo estão cifrados de forma diferente. Introduza a master password do cofre do servidor para os juntar.', 'REMOTE_PASSWORD'); }
 
         const merged = mergeVaults(local.vault, remoteVault);
         const keepLocalKdf = st.pendingKdfChange && !sameKdf(rc.kdf, local.container.kdf);

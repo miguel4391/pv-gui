@@ -127,6 +127,39 @@ const tests = {
     await assert.rejects((async () => { tablet.lock(); await tablet.unlock(PASSWORD); })(), /incorreta/);
   },
 
+  async 'juntar cofres criados em separado com a mesma master password'() {
+    const remote = memoryRemote();
+    const trabalho = device(remote), casa = device(remote);
+    await casa.unlock(PASSWORD);                         // cofre próprio, sem sync
+    await casa.add({ title: 'Só em casa' });
+    casa.lock();
+    await trabalho.setSyncSettings(SYNC_CFG);
+    await trabalho.unlock(PASSWORD); await trabalho.add({ title: 'Do trabalho' }); await trabalho.sync();
+
+    // Configurar o sync em casa com o cofre bloqueado, depois desbloquear.
+    await casa.setSyncSettings(SYNC_CFG);
+    await casa.unlock(PASSWORD);
+    await casa.sync({ password: PASSWORD });
+    assert.deepEqual(await titles(casa), ['Do trabalho', 'Só em casa']);
+    await casa.add({ title: 'Nova em casa' });
+    await casa.sync();                                   // sync "normal", sem password
+    await trabalho.sync();
+    assert.deepEqual(await titles(trabalho), ['Do trabalho', 'Nova em casa', 'Só em casa']);
+  },
+
+  async 'configurar o sync com o cofre já desbloqueado e cifra diferente'() {
+    const remote = memoryRemote();
+    const trabalho = device(remote), casa = device(remote);
+    await trabalho.setSyncSettings(SYNC_CFG);
+    await trabalho.unlock(PASSWORD); await trabalho.add({ title: 'Do trabalho' }); await trabalho.sync();
+    await casa.unlock(PASSWORD); await casa.add({ title: 'Só em casa' });
+    await casa.setSyncSettings(SYNC_CFG);               // dispara um sync sem password
+    await assert.rejects(casa.sync(), e => e.code === 'REMOTE_PASSWORD');
+    await casa.sync({ password: PASSWORD });             // o que a janela "master password do servidor" faz
+    assert.deepEqual(await titles(casa), ['Do trabalho', 'Só em casa']);
+    await casa.sync();
+  },
+
   async 'desbloquear com a password nova num dispositivo ainda com a antiga'() {
     const remote = memoryRemote();
     const pc = device(remote), tablet = device(remote);
