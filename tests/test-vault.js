@@ -53,6 +53,45 @@ const tests = {
     assert.equal((await vault.list()).length, 0);
   },
 
+  async 'grupos pessoal/trabalho'() {
+    const remote = memoryRemote();
+    const pc = device(remote), casa = device(remote);
+    await pc.setSyncSettings(SYNC_CFG); await casa.setSyncSettings(SYNC_CFG);
+    await pc.unlock(PASSWORD);
+    const w = await pc.add({ title: 'VPN', group: 'trabalho' });
+    const legacy = await pc.add({ title: 'Antiga', tags: ['Pessoal', 'banco'] });   // criada agora sem grupo: a tag não conta
+    const none = await pc.add({ title: 'Solta', group: 'inventado' });
+    assert.equal(w.group, 'trabalho');
+    assert.equal((await pc.get(legacy.id)).group, '');
+    assert.equal(none.group, '');
+    await pc.update(w.id, { group: 'pessoal' });
+    assert.equal((await pc.get(w.id)).group, 'pessoal');
+    await pc.sync();
+    await casa.unlock(PASSWORD);
+    assert.equal((await casa.get(w.id)).group, 'pessoal');
+  },
+
+  async 'entradas antigas herdam o grupo da tag'() {
+    const file = path.join(tmp(), 'vault.enc');
+    const e = createNodeEngine({ vaultFile: file });
+    await e.create(PASSWORD);
+    const a = await e.add({ title: 'Antiga', tags: ['Trabalho'] });
+    const b = await e.add({ title: 'Outra', tags: ['pessoal', 'banco'] });
+    e.lock();
+    // Retirar o campo group do ficheiro, como se tivesse sido gravado pela versão anterior.
+    const c = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const key = await nodeCrypto.deriveKey(PASSWORD, c.kdf);
+    const v = JSON.parse(await nodeCrypto.decrypt(c.encrypted, key));
+    v.entries.forEach(x => delete x.group);
+    c.encrypted = await nodeCrypto.encrypt(JSON.stringify(v), key);
+    fs.writeFileSync(file, JSON.stringify(c));
+    await e.unlock(PASSWORD);
+    assert.equal((await e.get(a.id)).group, 'trabalho');
+    assert.equal((await e.list()).find(x => x.id === b.id).group, 'pessoal');
+    await e.update(a.id, { group: '' });                     // tirar do grupo é respeitado mesmo com a tag
+    assert.equal((await e.get(a.id)).group, '');
+  },
+
   async 'cofre criado no PC abre com a cripto do Android e vice-versa'() {
     const dir = tmp();
     const file = path.join(dir, 'vault.enc');

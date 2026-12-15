@@ -33,6 +33,9 @@
         <button class="nav-item" data-filter="favorites">★ <span>Favoritos</span></button>
         <button class="nav-item" data-filter="passwords">🔑 <span>Passwords</span></button>
         <button class="nav-item" data-filter="commands">⌘ <span>Comandos</span></button>
+        <div class="nav-title">GRUPOS</div>
+        <button class="nav-item" data-filter="group:pessoal">🏠 <span>Pessoal</span></button>
+        <button class="nav-item" data-filter="group:trabalho">💼 <span>Trabalho</span></button>
         <div class="sidebar-bottom">
           <button class="nav-item hidden" id="syncNowBtn" title="Sincronizar agora">⟳ <span id="syncLabel">Sincronizar</span></button>
           <button class="nav-item" id="settingsBtn">⚙ <span>Definições</span></button>
@@ -68,7 +71,8 @@
             <div class="field"><label>Password</label><div class="password-field"><input id="fPassword" type="password" autocomplete="new-password"><button type="button" class="mini-btn" id="togglePassword">Mostrar</button></div></div>
             <div class="field wide"><label>URL</label><input id="fUrl" placeholder="https://..."></div>
             <div class="field wide"><label>Comando</label><input id="fCommand" placeholder="Ex.: ssh user@server"></div>
-            <div class="field wide"><label>Tags</label><input id="fTags" placeholder="servidor, trabalho, ssh"></div>
+            <div class="field"><label>Grupo</label><select id="fGroup"><option value="">Sem grupo</option><option value="pessoal">🏠 Pessoal</option><option value="trabalho">💼 Trabalho</option></select></div>
+            <div class="field"><label>Tags</label><input id="fTags" placeholder="servidor, ssh"></div>
             <div class="field wide"><label>Notas</label><textarea id="fNotes" rows="4"></textarea></div>
           </div>
           <div id="formError" class="error hidden"></div>

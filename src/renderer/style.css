@@ -725,3 +725,37 @@ button {
         -webkit-tap-highlight-color: transparent
     }
 }
+
+/* ---------- grupos ---------- */
+
+.field select {
+    width: 100%;
+    border: 1px solid #d8dee8;
+    border-radius: 8px;
+    padding: 10px 11px;
+    outline: 0;
+    background: #fff;
+    font: inherit
+}
+
+.field select:focus {
+    border-color: #6366f1
+}
+
+.nav-title ~ .nav-title {
+    margin-top: 18px
+}
+
+.group-tag {
+    font-weight: 600
+}
+
+.group-pessoal {
+    background: #ecfdf5;
+    color: #047857
+}
+
+.group-trabalho {
+    background: #eff6ff;
+    color: #1d4ed8
+}

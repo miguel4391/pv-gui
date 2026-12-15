@@ -1,6 +1,7 @@
 let entries = [];
 let currentFilter = 'all';
 let currentDetailId = null;
+const GROUP_LABELS = { pessoal: '🏠 Pessoal', trabalho: '💼 Trabalho' };
 
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
@@ -40,6 +41,7 @@ function filteredEntries() {
   if (currentFilter === 'passwords') result = result.filter(e => e.hasPassword);
   if (currentFilter === 'commands') result = result.filter(e => e.command);
   if (currentFilter === 'favorites') result = result.filter(e => e.favorite);
+  if (currentFilter.startsWith('group:')) result = result.filter(e => e.group === currentFilter.slice(6));
   const q = $('searchInput').value.trim().toLowerCase();
   if (q) result = result.filter(e => [e.title,e.username,e.command,e.url,e.notes,...(e.tags||[])].join(' ').toLowerCase().includes(q));
   return result;
@@ -59,7 +61,7 @@ function render() {
         <div class="entry-info"><h3>${escapeHtml(e.title || '(sem título)')}</h3><p>${escapeHtml(e.username || e.url || e.command || 'Sem informação adicional')}</p></div>
         <button class="favorite-btn ${e.favorite ? 'is-favorite' : ''}" data-favorite="${escapeHtml(e.id)}" title="${e.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}" aria-label="${e.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}">${e.favorite ? '★' : '☆'}</button>
       </div>
-      <div class="entry-tags">${(e.tags||[]).filter(t => String(t).toLowerCase() !== 'favorito').slice(0,4).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
+      <div class="entry-tags">${e.group ? `<span class="tag group-tag group-${e.group}">${GROUP_LABELS[e.group]}</span>` : ''}${(e.tags||[]).filter(t => !['favorito', e.group].includes(String(t).toLowerCase())).slice(0,4).map(t=>`<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>
     </article>`).join('');
   $('emptyState').classList.toggle('hidden', list.length > 0);
   document.querySelectorAll('.entry-card').forEach(card => card.addEventListener('click', () => openDetail(card.dataset.id)));
@@ -83,13 +85,15 @@ function openEntryModal(entry = null) {
   $('entryId').value = entry?.id || '';
   $('fTitle').value = entry?.title || ''; $('fUsername').value = entry?.username || ''; $('fPassword').value = entry?.password || '';
   $('fUrl').value = entry?.url || ''; $('fCommand').value = entry?.command || ''; $('fTags').value = (entry?.tags || []).join(', '); $('fNotes').value = entry?.notes || '';
+  // Nova entrada dentro de um grupo: o grupo vem já escolhido.
+  $('fGroup').value = entry ? (entry.group || '') : (currentFilter.startsWith('group:') ? currentFilter.slice(6) : '');
   $('formError').classList.add('hidden'); $('modalBackdrop').classList.remove('hidden'); $('fTitle').focus();
 }
 
 async function saveEntry(event) {
   event.preventDefault(); $('formError').classList.add('hidden');
   const id = $('entryId').value;
-  const data = { title:$('fTitle').value.trim(), username:$('fUsername').value, password:$('fPassword').value, url:$('fUrl').value.trim(), command:$('fCommand').value, tags:$('fTags').value.split(',').map(x=>x.trim()).filter(Boolean), notes:$('fNotes').value };
+  const data = { title:$('fTitle').value.trim(), username:$('fUsername').value, password:$('fPassword').value, url:$('fUrl').value.trim(), command:$('fCommand').value, tags:$('fTags').value.split(',').map(x=>x.trim()).filter(Boolean), notes:$('fNotes').value, group:$('fGroup').value };
   try { if (id) await window.vaultAPI.update(id, data); else await window.vaultAPI.add(data); $('modalBackdrop').classList.add('hidden'); await refresh(); }
   catch (e) { $('formError').textContent = msg(e); $('formError').classList.remove('hidden'); }
 }
@@ -105,6 +109,7 @@ async function openDetail(id) {
     ${row('Password', secret('password'), true)}
     ${row('Comando', e.command ? `<div class="secret-row"><span class="detail-value secret-value">${escapeHtml(e.command)}</span><button class="copy2-btn" data-copy="command">Copiar</button></div>` : '')}
     ${row('URL', e.url ? `<a href="#" id="detailUrl">${escapeHtml(e.url)}</a>` : '')}
+    ${row('Grupo', e.group ? GROUP_LABELS[e.group] : '')}
     ${row('Tags', escapeHtml((e.tags||[]).join(', ')))}
     ${row('Notas', escapeHtml(e.notes))}`;
   $('detailBackdrop').classList.remove('hidden');

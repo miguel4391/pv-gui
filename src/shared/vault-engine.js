@@ -26,6 +26,7 @@
   const DEFAULT_KDF = { algorithm: 'argon2id', memoryCost: 64 * 1024, timeCost: 3, parallelism: 2, hashLength: KEY_BYTES };
   const DEFAULT_SETTINGS = { inactivityMinutes: 1 };
   const MAX_SYNC_ATTEMPTS = 4;
+  const GROUPS = ['pessoal', 'trabalho'];
 
   class VaultError extends Error {
     constructor(message, code) { super(message); this.code = code; }
@@ -242,9 +243,15 @@
 
     // ---------- entradas ----------
 
+    // Grupos fixos. Entradas antigas sem grupo herdam-no da tag "trabalho" ou "pessoal".
+    function groupOf(e) {
+      if (e.group !== undefined) return GROUPS.includes(e.group) ? e.group : '';
+      return GROUPS.find(g => (e.tags || []).some(t => String(t).toLowerCase() === g)) || '';
+    }
     function publicEntry(e) {
       return {
         ...e,
+        group: groupOf(e),
         favorite: Boolean(e.favorite || (e.tags || []).some(t => String(t).toLowerCase() === 'favorito')),
         hasPassword: Boolean(e.password),
         password: undefined
@@ -260,7 +267,7 @@
     function get(id) {
       const e = findEntry(id);
       if (!e) throw new VaultError('Entrada não encontrada.');
-      return { ...e };
+      return { ...e, group: groupOf(e) };
     }
     function getSecret(id, field) {
       if (!['password', 'command', 'username', 'url'].includes(field)) throw new VaultError('Campo inválido.');
@@ -272,7 +279,8 @@
       const e = {
         id: await crypto.uuid(), title: data.title || '', username: data.username || '', password: data.password || '',
         command: data.command || '', url: data.url || '', notes: data.notes || '', tags: tagsOf(data.tags),
-        favorite: Boolean(data.favorite), createdAt: now(), updatedAt: now()
+        favorite: Boolean(data.favorite), group: GROUPS.includes(data.group) ? data.group : '',
+        createdAt: now(), updatedAt: now()
       };
       s.vault.entries.push(e);
       await persist();
@@ -288,6 +296,7 @@
       }
       if (data.tags !== undefined) e.tags = tagsOf(data.tags);
       if (data.favorite !== undefined) e.favorite = Boolean(data.favorite);
+      if (data.group !== undefined) e.group = GROUPS.includes(data.group) ? data.group : '';
       e.updatedAt = now();
       await persist();
       backgroundSync();
